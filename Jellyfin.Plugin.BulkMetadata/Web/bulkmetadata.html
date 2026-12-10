@@ -131,6 +131,15 @@
 
 <!-- ============================== FIND ============================== -->
 <section class="bme-panel on" data-panel="find">
+    <div class="bme-card preroll-bar">
+        <div class="bme-row" style="flex-wrap:wrap;gap:.6em;align-items:flex-end">
+            <div><label class="lbl">Pre-roll tag</label><input type="text" id="pTag" value="preroll" style="width:12em"></div>
+            <button class="btn sm" id="pHas" title="Items that carry the pre-roll tag">Show with pre-roll</button>
+            <button class="btn sm" id="pLacks" title="Items that do not carry the pre-roll tag">Show without pre-roll</button>
+            <button class="btn sm ghost" id="pClear">Clear pre-roll filter</button>
+            <span class="hint">Not case-sensitive. The filter is also shown under More filters.</span>
+        </div>
+    </div>
     <div class="bme-card">
         <div class="bme-grid" style="grid-template-columns:2fr 1fr auto">
             <div><label class="lbl">Search title, original title or file path</label><input type="text" id="fText" placeholder="e.g. star wars, /movies/4k, 1080p"></div>
@@ -533,14 +542,42 @@
         updateMoreCount();
     });
 
+    // Pre-roll quick filters: they fill in the existing tag filters, so the search and the Tags column stay in step.
+    var PT_KEY = 'bme_preroll_tag';
+    try { var savedTag = localStorage.getItem(PT_KEY); if (savedTag) { $('#pTag').value = savedTag; } } catch (e) { /* storage off */ }
+    function preTag() {
+        var t = $('#pTag').value.trim();
+        try { localStorage.setItem(PT_KEY, t); } catch (e) { /* storage off */ }
+        return t;
+    }
+    function preRollSearch(withTag) {
+        var t = preTag();
+        if (!t) { toast('Type the pre-roll tag name first.', true); return; }
+        $('#fTags').value = withTag ? t : '';
+        $('#fLacksTags').value = withTag ? '' : t;
+        updateMoreCount();
+        search(0);
+    }
+    $('#pHas').addEventListener('click', function () { preRollSearch(true); });
+    $('#pLacks').addEventListener('click', function () { preRollSearch(false); });
+    $('#pClear').addEventListener('click', function () {
+        var t = preTag().toLowerCase();
+        if ($('#fTags').value.trim().toLowerCase() === t) { $('#fTags').value = ''; }
+        if ($('#fLacksTags').value.trim().toLowerCase() === t) { $('#fLacksTags').value = ''; }
+        updateMoreCount();
+        if (S.lastFilter) { search(0); }
+    });
+
     function renderResults(limit) {
         $('#rCount').innerHTML = '<b>' + fmt(S.total) + '</b> item' + (S.total === 1 ? '' : 's') + ' match' + (S.total ? ' · showing ' + fmt(S.start + 1) + '–' + fmt(Math.min(S.start + limit, S.total)) : '');
         ['#bSelPage', '#bSelAll'].forEach(function (s) { $(s).disabled = !S.total; });
         $('#bSelAll').textContent = 'Select all ' + fmt(S.total) + ' matches';
         var body = $('#rBody');
         if (!S.results.length) { body.innerHTML = '<tr><td colspan="9" class="empty">No items match these filters.</td></tr>'; $('#rPager').innerHTML = ''; return; }
+        var preTagLc = $('#pTag').value.trim().toLowerCase();
         body.innerHTML = S.results.map(function (it, i) {
             var sel = S.selected.has(it.Id);
+            var hasPre = !!preTagLc && (it.Tags || []).some(function (g) { return g.toLowerCase() === preTagLc; });
             var wide = it.Type === 'Episode' || it.Type === 'Video';
             var sub = it.Type === 'Episode' ? esc(it.SeriesName || '') + ' · S' + String(it.ParentIndexNumber || 0).padStart(2, '0') + 'E' + String(it.IndexNumber || 0).padStart(2, '0') : (it.Type === 'Season' ? esc(it.SeriesName || '') : (it.Year || ''));
             return '<tr class="click' + (sel ? ' sel' : '') + '" data-i="' + i + '">' +
@@ -551,7 +588,7 @@
                 '<td class="small">' + esc(it.Library || '') + '</td>' +
                 '<td class="small">' + esc(it.OfficialRating || '') + (it.CommunityRating ? '<div class="muted">★ ' + Number(it.CommunityRating).toFixed(1) + '</div>' : '') + '</td>' +
                 '<td>' + (it.Genres || []).slice(0, 4).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('') + ((it.Genres || []).length > 4 ? '<span class="muted small">+' + (it.Genres.length - 4) + '</span>' : '') + '</td>' +
-                '<td>' + (it.Tags || []).slice(0, 4).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('') + ((it.Tags || []).length > 4 ? '<span class="muted small">+' + (it.Tags.length - 4) + '</span>' : '') + '</td>' +
+                '<td>' + (preTagLc ? (hasPre ? '<span class="tag" style="background:var(--a);color:#fff">▶ pre-roll</span>' : '<span class="muted small">no pre-roll</span>') : '') + (it.Tags || []).slice(0, 4).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('') + ((it.Tags || []).length > 4 ? '<span class="muted small">+' + (it.Tags.length - 4) + '</span>' : '') + '</td>' +
                 '<td class="lock" title="' + (it.IsLocked ? 'Item locked' : '') + (it.LockedFields && it.LockedFields.length ? ' Locked fields: ' + esc(it.LockedFields.join(', ')) : '') + '">' + (it.IsLocked ? '🔒' : (it.LockedFields && it.LockedFields.length ? '🔐' : '')) + '</td></tr>';
         }).join('');
         $$('tr.click', body).forEach(function (tr) {
